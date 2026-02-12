@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ラーメン訪問マップ</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCTHTsJSudxlBjS84hiwlqSJ_Kn6rQe7Xk&libraries=places&language=ja"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --primary: #d32f2f;
+      --primary-dark: #b71c1c;
+      --accent: #ff8f00;
+      --bg-dark: #1a1a1a;
+      --bg-card: #2a2a2a;
+      --text: #f5f5f5;
+      --text-muted: #aaa;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ===== Header ===== */
+    header {
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      z-index: 1000;
+    }
+
+    header .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+
+    header .logo .bowl {
+      font-size: 28px;
+    }
+
+    header .count {
+      background: rgba(0,0,0,0.3);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* ===== Map ===== */
+    #map {
+      flex: 1;
+      z-index: 1;
+    }
+
+    /* ===== Custom Marker ===== */
+    .ramen-marker {
+      background: var(--primary);
+      border: 3px solid #fff;
+      border-radius: 50% 50% 50% 0;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      transform: rotate(-45deg);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+
+    .ramen-marker span {
+      transform: rotate(45deg);
+    }
+
+    /* ===== Custom Popup ===== */
+    .leaflet-popup-content-wrapper {
+      background: var(--bg-card) !important;
+      color: var(--text) !important;
+      border-radius: 12px !important;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6) !important;
+      padding: 0 !important;
+      overflow: hidden;
+    }
+
+    .leaflet-popup-content {
+      margin: 0 !important;
+      width: 280px !important;
+    }
+
+    .leaflet-popup-tip {
+      background: var(--bg-card) !important;
+    }
+
+    .leaflet-popup-close-button {
+      color: #fff !important;
+      font-size: 22px !important;
+      top: 6px !important;
+      right: 8px !important;
+      z-index: 10;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+
+    .popup-photo {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .popup-no-photo {
+      width: 100%;
+      height: 120px;
+      background: linear-gradient(135deg, #333, #444);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 48px;
+    }
+
+    .popup-body {
+      padding: 14px 16px;
+    }
+
+    .popup-name {
+      font-size: 18px;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .popup-stars {
+      color: var(--accent);
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+
+    .popup-comment {
+      font-size: 14px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      word-break: break-word;
+    }
+
+    .popup-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #444;
+    }
+
+    .popup-actions button {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .btn-edit {
+      background: #444;
+      color: #fff;
+    }
+
+    .btn-edit:hover { background: #555; }
+
+    .btn-delete {
+      background: transparent;
+      color: #e57373;
+      border: 1px solid #e57373 !important;
+    }
+
+    .btn-delete:hover { background: rgba(229,115,115,0.15); }
+
+    /* ===== Floating Add Button ===== */
+    .fab {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), #f57c00);
+      border: none;
+      color: #fff;
+      font-size: 30px;
+      cursor: pointer;
+      box-shadow: 0 4px 20px rgba(255,143,0,0.5);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .fab:hover {
+      transform: scale(1.1);
+      box-shadow: 0 6px 28px rgba(255,143,0,0.7);
+    }
+
+    .fab.picking {
+      background: linear-gradient(135deg, #e53935, #c62828);
+      box-shadow: 0 4px 20px rgba(229,57,53,0.5);
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
+    /* ===== Picking Banner ===== */
+    .pick-banner {
+      display: none;
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.85);
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 30px;
+      font-size: 14px;
+      font-weight: 700;
+      z-index: 1000;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+
+    .pick-banner.show { display: block; }
+
+    /* ===== Modal ===== */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 2000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      backdrop-filter: blur(4px);
+    }
+
+    .overlay.show {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-card);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 420px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+    }
+
+    .modal-header {
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+      padding: 18px 24px;
+      border-radius: 16px 16px 0 0;
+      font-size: 18px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-body {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .field input[type="text"],
+    .field textarea {
+      width: 100%;
+      padding: 12px 14px;
+      background: #1a1a1a;
+      border: 2px solid #444;
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 16px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .field input:focus,
+    .field textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .field textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    /* Star Rating Input */
+    .star-input {
+      display: flex;
+      gap: 6px;
+      direction: rtl;
+      justify-content: flex-end;
+    }
+
+    .star-input input { display: none; }
+
+    .star-input label {
+      font-size: 32px;
+      color: #444;
+      cursor: pointer;
+      transition: color 0.15s, transform 0.15s;
+      text-transform: none !important;
+      letter-spacing: 0 !important;
+      margin: 0 !important;
+    }
+
+    .star-input label:hover,
+    .star-input label:hover ~ label,
+    .star-input input:checked ~ label {
+      color: var(--accent);
+      transform: scale(1.15);
+    }
+
+    /* Photo Upload */
+    .photo-upload {
+      position: relative;
+    }
+
+    .photo-upload-area {
+      border: 2px dashed #444;
+      border-radius: 8px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .photo-upload-area:hover {
+      border-color: var(--accent);
+      background: rgba(255,143,0,0.05);
+    }
+
+    .photo-upload-area .icon {
+      font-size: 36px;
+      margin-bottom: 8px;
+    }
+
+    .photo-upload-area .hint {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .photo-upload input[type="file"] {
+      display: none;
+    }
+
+    .photo-preview {
+      display: none;
+      position: relative;
+      margin-top: 10px;
+    }
+
+    .photo-preview img {
+      width: 100%;
+      max-height: 200px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+
+    .photo-preview .remove-photo {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(0,0,0,0.7);
+      color: #fff;
+      border: none;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    /* Modal Buttons */
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      padding: 0 24px 24px;
+    }
+
+    .modal-actions button {
+      flex: 1;
+      padding: 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: opacity 0.2s;
+    }
+
+    .btn-cancel {
+      background: #444;
+      color: #fff;
+    }
+
+    .btn-save {
+      background: linear-gradient(135deg, var(--accent), #f57c00);
+      color: #fff;
+    }
+
+    .btn-save:hover { opacity: 0.9; }
+
+    /* ===== Sidebar List ===== */
+    .sidebar-toggle {
+      position: fixed;
+      bottom: 28px;
+      left: 28px;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 2px solid #444;
+      color: #fff;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: -340px;
+      width: 320px;
+      height: 100%;
+      background: var(--bg-dark);
+      z-index: 1500;
+      transition: left 0.3s ease;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 4px 0 24px rgba(0,0,0,0.5);
+    }
+
+    .sidebar.open { left: 0; }
+
+    .sidebar-header {
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+      padding: 20px;
+      font-size: 18px;
+      font-weight: 900;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .sidebar-header button {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 24px;
+      cursor: pointer;
+    }
+
+    .sidebar-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+    }
+
+    .sidebar-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: var(--bg-card);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .sidebar-item:hover { background: #333; }
+
+    .sidebar-item .thumb {
+      width: 50px;
+      height: 50px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .sidebar-item .no-thumb {
+      width: 50px;
+      height: 50px;
+      border-radius: 8px;
+      background: #444;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+
+    .sidebar-item .info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .sidebar-item .info .name {
+      font-weight: 700;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar-item .info .stars {
+      color: var(--accent);
+      font-size: 13px;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 1400;
+    }
+
+    .sidebar-overlay.show { display: block; }
+
+    /* ===== Crosshair ===== */
+    .crosshair {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 999;
+      pointer-events: none;
+    }
+
+    .crosshair.show { display: block; }
+
+    .crosshair::before,
+    .crosshair::after {
+      content: '';
+      position: absolute;
+      background: var(--primary);
+      border-radius: 2px;
+    }
+
+    .crosshair::before {
+      width: 2px;
+      height: 32px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .crosshair::after {
+      width: 32px;
+      height: 2px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* ===== Search Bar ===== */
+    .search-bar {
+      position: fixed;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+      max-width: 480px;
+      z-index: 1000;
+    }
+
+    .search-input-wrap {
+      display: flex;
+      align-items: center;
+      background: var(--bg-card);
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      overflow: hidden;
+      border: 2px solid transparent;
+      transition: border-color 0.2s;
+    }
+
+    .search-input-wrap:focus-within {
+      border-color: var(--accent);
+    }
+
+    .search-input-wrap .search-icon {
+      padding: 0 4px 0 14px;
+      font-size: 18px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .search-input-wrap input {
+      flex: 1;
+      padding: 13px 10px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 15px;
+      font-family: inherit;
+      outline: none;
+      min-width: 0;
+    }
+
+    .search-input-wrap input::placeholder {
+      color: #666;
+    }
+
+    .search-input-wrap .search-clear {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 20px;
+      cursor: pointer;
+      padding: 0 14px;
+      display: none;
+      flex-shrink: 0;
+    }
+
+    .search-input-wrap .search-clear.show {
+      display: block;
+    }
+
+    .search-input-wrap .search-spinner {
+      padding: 0 14px;
+      display: none;
+      flex-shrink: 0;
+    }
+
+    .search-input-wrap .search-spinner.show {
+      display: block;
+    }
+
+    .search-input-wrap .search-spinner::after {
+      content: '';
+      display: block;
+      width: 18px;
+      height: 18px;
+      border: 2px solid #555;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .search-results {
+      display: none;
+      margin-top: 6px;
+      background: var(--bg-card);
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+      overflow: hidden;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .search-results.show {
+      display: block;
+    }
+
+    .search-result-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: background 0.15s;
+      border-bottom: 1px solid #333;
+    }
+
+    .search-result-item:last-child {
+      border-bottom: none;
+    }
+
+    .search-result-item:hover {
+      background: #333;
+    }
+
+    .search-result-item .result-icon {
+      font-size: 22px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+
+    .search-result-item .result-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .search-result-item .result-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .search-result-item .result-address {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .search-result-item .result-action {
+      flex-shrink: 0;
+      background: linear-gradient(135deg, var(--accent), #f57c00);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      align-self: center;
+      white-space: nowrap;
+    }
+
+    .search-result-item .result-action:hover {
+      opacity: 0.9;
+    }
+
+    .search-result-item .result-photo {
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .search-result-item .result-no-photo {
+      width: 48px;
+      height: 48px;
+      border-radius: 8px;
+      background: #383838;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .result-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 3px;
+      font-size: 12px;
+    }
+
+    .result-meta .result-rating {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .result-meta .result-rating-stars {
+      color: var(--accent);
+      font-size: 11px;
+      letter-spacing: -1px;
+    }
+
+    .result-meta .result-count {
+      color: #666;
+    }
+
+    .result-meta .result-status-open {
+      color: #4caf50;
+      font-weight: 700;
+    }
+
+    .result-meta .result-status-closed {
+      color: #e57373;
+      font-weight: 700;
+    }
+
+    .search-no-result {
+      padding: 24px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 480px) {
+      header { padding: 10px 16px; }
+      header .logo { font-size: 18px; }
+      .modal { border-radius: 12px; }
+      .fab { bottom: 20px; right: 20px; width: 54px; height: 54px; }
+      .sidebar-toggle { bottom: 20px; left: 20px; }
+      .search-bar { top: 58px; width: calc(100% - 20px); }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <span class="bowl">&#127836;</span>
+      ラーメン訪問マップ
+    </div>
+    <div class="count" id="shopCount">0 軒</div>
+  </header>
+
+  <div id="map"></div>
+
+  <!-- Search Bar -->
+  <div class="search-bar" id="searchBar">
+    <div class="search-input-wrap">
+      <span class="search-icon">&#128269;</span>
+      <input type="text" id="searchInput" placeholder="ラーメン屋を検索...（例: 一蘭 渋谷）" autocomplete="off">
+      <div class="search-spinner" id="searchSpinner"></div>
+      <button class="search-clear" id="searchClear" onclick="clearSearch()">&times;</button>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+
+  <div id="googleAttr" style="display:none;"></div>
+
+  <div class="crosshair" id="crosshair"></div>
+  <div class="pick-banner" id="pickBanner">&#128205; 地図をタップして場所を選択</div>
+
+  <button class="sidebar-toggle" onclick="toggleSidebar()" title="一覧を表示">&#9776;</button>
+  <button class="fab" id="fabBtn" onclick="onFabClick()" title="お店を追加">&#43;</button>
+
+  <!-- Sidebar -->
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span>&#128203; 訪問リスト</span>
+      <button onclick="toggleSidebar()">&times;</button>
+    </div>
+    <div class="sidebar-list" id="sidebarList"></div>
+  </div>
+
+  <!-- Modal -->
+  <div class="overlay" id="overlay">
+    <div class="modal">
+      <div class="modal-header">&#127836; お店を登録</div>
+      <div class="modal-body">
+        <div class="field">
+          <label>店名</label>
+          <input type="text" id="inputName" placeholder="例: 麺屋武蔵">
+        </div>
+        <div class="field">
+          <label>評価</label>
+          <div class="star-input" id="starInput">
+            <input type="radio" name="rating" id="s5" value="5"><label for="s5">&#9733;</label>
+            <input type="radio" name="rating" id="s4" value="4"><label for="s4">&#9733;</label>
+            <input type="radio" name="rating" id="s3" value="3" checked><label for="s3">&#9733;</label>
+            <input type="radio" name="rating" id="s2" value="2"><label for="s2">&#9733;</label>
+            <input type="radio" name="rating" id="s1" value="1"><label for="s1">&#9733;</label>
+          </div>
+        </div>
+        <div class="field photo-upload">
+          <label>写真</label>
+          <div class="photo-upload-area" onclick="document.getElementById('inputPhoto').click()">
+            <div class="icon">&#128247;</div>
+            <div class="hint">タップして写真を選択</div>
+          </div>
+          <input type="file" id="inputPhoto" accept="image/*" onchange="handlePhoto(this)">
+          <div class="photo-preview" id="photoPreview">
+            <img id="previewImg" src="">
+            <button class="remove-photo" onclick="removePhoto()">&times;</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>一言コメント</label>
+          <textarea id="inputComment" placeholder="例: 濃厚豚骨が最高！"></textarea>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModal()">キャンセル</button>
+        <button class="btn-save" onclick="saveShop()">登録する</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== State =====
+    let shops = JSON.parse(localStorage.getItem('ramen-shops') || '[]');
+    let markers = {};
+    let picking = false;
+    let pendingLatLng = null;
+    let editingId = null;
+    let photoData = null;
+
+    // ===== Map Init =====
+    const map = L.map('map', { zoomControl: false }).setView([35.6812, 139.7671], 13);
+
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    // Try to get user location
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => map.setView([pos.coords.latitude, pos.coords.longitude], 14),
+        () => {}
+      );
+    }
+
+    // ===== Marker Icon =====
+    function createIcon() {
+      return L.divIcon({
+        className: '',
+        html: '<div class="ramen-marker"><span>&#127836;</span></div>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 36],
+        popupAnchor: [0, -36]
+      });
+    }
+
+    // ===== Render Stars =====
+    function renderStars(n) {
+      return '<span style="color:#ff8f00">' + '&#9733;'.repeat(n) + '</span>' +
+             '<span style="color:#444">' + '&#9733;'.repeat(5 - n) + '</span>';
+    }
+
+    // ===== Escape HTML =====
+    function esc(str) {
+      const d = document.createElement('div');
+      d.textContent = str || '';
+      return d.innerHTML;
+    }
+
+    // ===== Create Popup Content =====
+    function popupHTML(shop) {
+      const photo = shop.photo
+        ? `<img class="popup-photo" src="${shop.photo}" alt="${esc(shop.name)}">`
+        : `<div class="popup-no-photo">&#127836;</div>`;
+
+      return `
+        ${photo}
+        <div class="popup-body">
+          <div class="popup-name">${esc(shop.name)}</div>
+          <div class="popup-stars">${renderStars(shop.rating)}</div>
+          ${shop.comment ? `<div class="popup-comment">${esc(shop.comment)}</div>` : ''}
+          <div class="popup-actions">
+            <button class="btn-edit" onclick="editShop('${shop.id}')">編集</button>
+            <button class="btn-delete" onclick="deleteShop('${shop.id}')">削除</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ===== Add Marker to Map =====
+    function addMarker(shop) {
+      const marker = L.marker([shop.lat, shop.lng], { icon: createIcon() }).addTo(map);
+      marker.bindPopup(popupHTML(shop), { maxWidth: 280, minWidth: 280 });
+      markers[shop.id] = marker;
+    }
+
+    // ===== Load All =====
+    function loadShops() {
+      Object.values(markers).forEach(m => map.removeLayer(m));
+      markers = {};
+      shops.forEach(addMarker);
+      updateCount();
+      renderSidebar();
+    }
+
+    function save() {
+      localStorage.setItem('ramen-shops', JSON.stringify(shops));
+      updateCount();
+      renderSidebar();
+    }
+
+    function updateCount() {
+      document.getElementById('shopCount').textContent = shops.length + ' 軒';
+    }
+
+    // ===== FAB / Picking =====
+    function onFabClick() {
+      if (picking) {
+        // Confirm pick at center of map
+        pendingLatLng = map.getCenter();
+        picking = false;
+        document.getElementById('fabBtn').classList.remove('picking');
+        document.getElementById('fabBtn').innerHTML = '&#43;';
+        document.getElementById('pickBanner').classList.remove('show');
+        document.getElementById('crosshair').classList.remove('show');
+        editingId = null;
+        openModal();
+      } else {
+        picking = true;
+        document.getElementById('fabBtn').classList.add('picking');
+        document.getElementById('fabBtn').innerHTML = '&#10003;';
+        document.getElementById('pickBanner').classList.add('show');
+        document.getElementById('crosshair').classList.add('show');
+      }
+    }
+
+    // Also allow map click during picking
+    map.on('click', (e) => {
+      if (!picking) return;
+      pendingLatLng = e.latlng;
+      picking = false;
+      document.getElementById('fabBtn').classList.remove('picking');
+      document.getElementById('fabBtn').innerHTML = '&#43;';
+      document.getElementById('pickBanner').classList.remove('show');
+      document.getElementById('crosshair').classList.remove('show');
+      editingId = null;
+      openModal();
+    });
+
+    // ===== Modal =====
+    function openModal() {
+      document.getElementById('overlay').classList.add('show');
+    }
+
+    function closeModal() {
+      document.getElementById('overlay').classList.remove('show');
+      resetForm();
+    }
+
+    function resetForm() {
+      document.getElementById('inputName').value = '';
+      document.getElementById('inputComment').value = '';
+      document.getElementById('s3').checked = true;
+      photoData = null;
+      document.getElementById('photoPreview').style.display = 'none';
+      document.getElementById('inputPhoto').value = '';
+      editingId = null;
+    }
+
+    // ===== Photo =====
+    function handlePhoto(input) {
+      const file = input.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        // Resize to keep localStorage manageable
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX = 800;
+          let w = img.width, h = img.height;
+          if (w > MAX || h > MAX) {
+            if (w > h) { h = h * MAX / w; w = MAX; }
+            else { w = w * MAX / h; h = MAX; }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          photoData = canvas.toDataURL('image/jpeg', 0.7);
+          document.getElementById('previewImg').src = photoData;
+          document.getElementById('photoPreview').style.display = 'block';
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removePhoto() {
+      photoData = null;
+      document.getElementById('photoPreview').style.display = 'none';
+      document.getElementById('inputPhoto').value = '';
+    }
+
+    // ===== Save Shop =====
+    function saveShop() {
+      const name = document.getElementById('inputName').value.trim();
+      if (!name) {
+        document.getElementById('inputName').focus();
+        document.getElementById('inputName').style.borderColor = '#e53935';
+        setTimeout(() => document.getElementById('inputName').style.borderColor = '', 1500);
+        return;
+      }
+
+      const ratingEl = document.querySelector('input[name="rating"]:checked');
+      const rating = ratingEl ? parseInt(ratingEl.value) : 3;
+      const comment = document.getElementById('inputComment').value.trim();
+
+      if (editingId) {
+        const shop = shops.find(s => s.id === editingId);
+        if (shop) {
+          shop.name = name;
+          shop.rating = rating;
+          shop.comment = comment;
+          if (photoData !== undefined) shop.photo = photoData;
+          // Update marker popup
+          if (markers[shop.id]) {
+            markers[shop.id].setPopupContent(popupHTML(shop));
+          }
+        }
+      } else {
+        const shop = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name,
+          rating,
+          comment,
+          photo: photoData,
+          lat: pendingLatLng.lat,
+          lng: pendingLatLng.lng,
+          date: new Date().toISOString()
+        };
+        shops.push(shop);
+        addMarker(shop);
+      }
+
+      save();
+      closeModal();
+    }
+
+    // ===== Edit =====
+    function editShop(id) {
+      const shop = shops.find(s => s.id === id);
+      if (!shop) return;
+
+      map.closePopup();
+      editingId = id;
+
+      document.getElementById('inputName').value = shop.name;
+      document.getElementById('inputComment').value = shop.comment || '';
+
+      const star = document.getElementById('s' + shop.rating);
+      if (star) star.checked = true;
+
+      if (shop.photo) {
+        photoData = shop.photo;
+        document.getElementById('previewImg').src = shop.photo;
+        document.getElementById('photoPreview').style.display = 'block';
+      } else {
+        photoData = null;
+        document.getElementById('photoPreview').style.display = 'none';
+      }
+
+      openModal();
+    }
+
+    // ===== Delete =====
+    function deleteShop(id) {
+      if (!confirm('このお店を削除しますか？')) return;
+      map.closePopup();
+      if (markers[id]) {
+        map.removeLayer(markers[id]);
+        delete markers[id];
+      }
+      shops = shops.filter(s => s.id !== id);
+      save();
+    }
+
+    // ===== Sidebar =====
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+      document.getElementById('sidebarOverlay').classList.toggle('show');
+    }
+
+    function renderSidebar() {
+      const list = document.getElementById('sidebarList');
+      if (shops.length === 0) {
+        list.innerHTML = '<div style="text-align:center;color:#666;padding:40px 0;">まだお店がありません</div>';
+        return;
+      }
+
+      list.innerHTML = shops.slice().reverse().map(shop => `
+        <div class="sidebar-item" onclick="flyToShop('${shop.id}')">
+          ${shop.photo
+            ? `<img class="thumb" src="${shop.photo}" alt="">`
+            : `<div class="no-thumb">&#127836;</div>`}
+          <div class="info">
+            <div class="name">${esc(shop.name)}</div>
+            <div class="stars">${renderStars(shop.rating)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function flyToShop(id) {
+      const shop = shops.find(s => s.id === id);
+      if (!shop) return;
+      toggleSidebar();
+      map.flyTo([shop.lat, shop.lng], 16, { duration: 0.8 });
+      setTimeout(() => {
+        if (markers[id]) markers[id].openPopup();
+      }, 900);
+    }
+
+    // ===== Google Places Search =====
+    const placesService = new google.maps.places.PlacesService(
+      document.getElementById('googleAttr')
+    );
+
+    const searchInput = document.getElementById('searchInput');
+    const searchResults = document.getElementById('searchResults');
+    const searchClear = document.getElementById('searchClear');
+    const searchSpinner = document.getElementById('searchSpinner');
+    let searchTimer = null;
+    let searchMarker = null;
+    let lastResults = []; // parsed results cache
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim();
+      searchClear.classList.toggle('show', q.length > 0);
+      if (q.length < 2) {
+        searchResults.classList.remove('show');
+        return;
+      }
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => searchPlace(q), 400);
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') clearSearch();
+    });
+
+    map.on('click', () => {
+      if (!picking) searchResults.classList.remove('show');
+    });
+
+    function clearSearch() {
+      searchInput.value = '';
+      searchResults.classList.remove('show');
+      searchClear.classList.remove('show');
+      if (searchMarker) {
+        map.removeLayer(searchMarker);
+        searchMarker = null;
+      }
+    }
+
+    function searchPlace(query) {
+      searchSpinner.classList.add('show');
+      searchResults.classList.remove('show');
+
+      const center = map.getCenter();
+      const request = {
+        query: 'ラーメン ' + query,
+        type: 'restaurant',
+        location: new google.maps.LatLng(center.lat, center.lng),
+        radius: 50000,
+        language: 'ja'
+      };
+
+      placesService.textSearch(request, (results, status) => {
+        searchSpinner.classList.remove('show');
+
+        if (status !== google.maps.places.PlacesServiceStatus.OK || !results || results.length === 0) {
+          searchResults.innerHTML = `
+            <div class="search-no-result">
+              「${esc(query)}」に一致するラーメン屋が見つかりませんでした
+            </div>`;
+          searchResults.classList.add('show');
+          return;
+        }
+
+        // Store parsed results
+        lastResults = results.slice(0, 8).map(r => ({
+          name: r.name,
+          address: r.formatted_address,
+          lat: r.geometry.location.lat(),
+          lng: r.geometry.location.lng(),
+          rating: r.rating || null,
+          userRatingsTotal: r.user_ratings_total || 0,
+          openNow: r.opening_hours ? r.opening_hours.isOpen() : null,
+          photoUrl: (r.photos && r.photos.length > 0)
+            ? r.photos[0].getUrl({ maxWidth: 120, maxHeight: 120 })
+            : null,
+          placeId: r.place_id
+        }));
+
+        searchResults.innerHTML = lastResults.map((r, i) => {
+          const photoHtml = r.photoUrl
+            ? `<img class="result-photo" src="${r.photoUrl}" alt="">`
+            : `<div class="result-no-photo">&#127836;</div>`;
+
+          const starsHtml = r.rating
+            ? renderStars(Math.round(r.rating))
+            : '';
+
+          let metaHtml = '';
+          if (r.rating) {
+            metaHtml += `<span class="result-rating">${r.rating.toFixed(1)}</span>`;
+            metaHtml += `<span class="result-rating-stars">${starsHtml}</span>`;
+            metaHtml += `<span class="result-count">(${r.userRatingsTotal})</span>`;
+          }
+          if (r.openNow === true) metaHtml += `<span class="result-status-open">営業中</span>`;
+          if (r.openNow === false) metaHtml += `<span class="result-status-closed">営業時間外</span>`;
+
+          return `
+            <div class="search-result-item" onclick="previewResult(${i})">
+              ${photoHtml}
+              <div class="result-info">
+                <div class="result-name">${esc(r.name)}</div>
+                <div class="result-address">${esc(r.address)}</div>
+                ${metaHtml ? `<div class="result-meta">${metaHtml}</div>` : ''}
+              </div>
+              <button class="result-action" onclick="event.stopPropagation(); addFromSearch(${i})">&#128205; 登録</button>
+            </div>`;
+        }).join('');
+        searchResults.classList.add('show');
+      });
+    }
+
+    function previewResult(index) {
+      const r = lastResults[index];
+      if (!r) return;
+
+      if (searchMarker) map.removeLayer(searchMarker);
+
+      map.flyTo([r.lat, r.lng], 17, { duration: 0.6 });
+
+      const previewIcon = L.divIcon({
+        className: '',
+        html: '<div class="ramen-marker" style="background:#ff8f00;"><span>&#128269;</span></div>',
+        iconSize: [36, 36],
+        iconAnchor: [18, 36],
+        popupAnchor: [0, -36]
+      });
+
+      const ratingLine = r.rating
+        ? `<div class="popup-stars" style="margin:6px 0;">${renderStars(Math.round(r.rating))} <span style="font-size:13px;color:#aaa;">${r.rating.toFixed(1)} (${r.userRatingsTotal}件)</span></div>`
+        : '';
+
+      const photoHtml = r.photoUrl
+        ? `<img class="popup-photo" src="${r.photoUrl.replace('maxWidth=120', 'maxWidth=400').replace('maxHeight=120', 'maxHeight=300')}" alt="">`
+        : '';
+
+      searchMarker = L.marker([r.lat, r.lng], { icon: previewIcon }).addTo(map);
+      searchMarker.bindPopup(`
+        ${photoHtml}
+        <div class="popup-body">
+          <div class="popup-name">${esc(r.name)}</div>
+          ${ratingLine}
+          <div class="popup-comment">${esc(r.address)}</div>
+          <div style="margin-top:12px;">
+            <button class="btn-save" style="width:100%;padding:10px;border:none;border-radius:6px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;color:#fff;background:linear-gradient(135deg,#ff8f00,#f57c00);" onclick="addFromSearch(${index})">&#127836; このお店を登録する</button>
+          </div>
+        </div>
+      `, { maxWidth: 280, minWidth: 280 }).openPopup();
+
+      searchResults.classList.remove('show');
+    }
+
+    function addFromSearch(index) {
+      const r = lastResults[index];
+      if (!r) return;
+
+      if (searchMarker) {
+        map.removeLayer(searchMarker);
+        searchMarker = null;
+      }
+      map.closePopup();
+
+      pendingLatLng = { lat: r.lat, lng: r.lng };
+      editingId = null;
+
+      resetForm();
+      document.getElementById('inputName').value = r.name;
+
+      // Pre-fill Google rating as initial rating
+      if (r.rating) {
+        const rounded = Math.min(5, Math.max(1, Math.round(r.rating)));
+        const star = document.getElementById('s' + rounded);
+        if (star) star.checked = true;
+      }
+
+      searchResults.classList.remove('show');
+      openModal();
+    }
+
+    // ===== Init =====
+    loadShops();
+  </script>
+</body>
+</html>
